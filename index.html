@@ -1,0 +1,702 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>WaveDash.</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(180deg, #07130d 0%, #0d2618 100%);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #ffffff;
+      padding: 0px;
+      overflow: hidden;
+    }
+
+    .game-wrapper { position: relative; width: auto; height: 98vh; max-width: 98vw; aspect-ratio: 1 / 1;
+      overflow: hidden;
+      box-shadow: 0 0 28px rgba(57, 255, 20, 0.25), 0 20px 50px rgba(0, 0, 0, 0.55);
+      border: 3px solid rgba(57, 255, 20, 0.65);
+      background: #091811;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    .score-hud {
+      position: absolute;
+      top: 22px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 48px;
+      font-weight: 800;
+      color: #39ff14;
+      text-shadow: 0 0 12px rgba(57, 255, 20, 0.75), 0 3px 0 #052e16;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      background: rgba(6, 18, 12, 0.45);
+      backdrop-filter: blur(2px);
+      z-index: 3;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 300px;
+      background: #fff8e7;
+      color: #1e293b;
+      border-radius: 16px;
+      padding: 22px 20px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+      border: 3px solid #22c55e;
+    }
+
+    .card h1 {
+      font-size: 26px;
+      font-weight: 800;
+      color: #15803d;
+      margin-bottom: 8px;
+    }
+
+    .card p {
+      font-size: 14px;
+      line-height: 1.5;
+      color: #475569;
+      margin-bottom: 16px;
+    }
+
+    .stats {
+      display: flex;
+      justify-content: space-around;
+      background: #dcfce7;
+      border-radius: 12px;
+      padding: 12px 8px;
+      margin-bottom: 18px;
+      border: 1px solid #22c55e;
+    }
+
+    .stat-box span {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #166534;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .stat-box strong {
+      font-size: 26px;
+      font-weight: 800;
+      color: #1e293b;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 12px 18px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #ffffff;
+      background: linear-gradient(180deg, #22c55e 0%, #16a34a 100%);
+      border: none;
+      border-bottom: 4px solid #15803d;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: transform 0.08s ease, filter 0.15s ease;
+    }
+
+    .btn:hover {
+      filter: brightness(1.05);
+    }
+
+    .btn:active {
+      transform: translateY(2px);
+      border-bottom-width: 2px;
+    }
+
+    .hint {
+      margin-top: 12px;
+      font-size: 13px;
+      color: rgba(187, 247, 208, 0.85);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="game-wrapper">
+    <div id="scoreHud" class="score-hud">0</div>
+    <canvas id="gameCanvas" width="420" height="560"></canvas>
+
+    <!-- Màn hình chờ bắt đầu -->
+    <div id="startOverlay" class="overlay">
+      <div class="card">
+        <h1>Wave Dash</h1>
+        <p><strong>Giữ W</strong>, <strong>Giữ Mũi tên lên</strong>, <strong>Giữ chuột</strong> hoặc <strong>Giữ chạm</strong> để Wave lao chéo lên; thả ra để lao chéo xuống và tránh gai ở hai đầu cột.</p>
+        <button id="startBtn" class="btn" type="button">Bắt đầu chơi</button>
+      </div>
+    </div>
+
+    <!-- Màn hình Game Over -->
+    <div id="gameOverOverlay" class="overlay hidden">
+      <div class="card">
+        <h1>Hết lượt!</h1>
+        <p>Cố gắng thêm một chút nữa để phá kỷ lục nhé.</p>
+        <div class="stats">
+          <div class="stat-box">
+            <span>Điểm số</span>
+            <strong id="finalScore">0</strong>
+          </div>
+          <div class="stat-box">
+            <span>Kỷ lục</span>
+            <strong id="bestScore">0</strong>
+          </div>
+        </div>
+        <button id="restartBtn" class="btn" type="button">Chơi lại</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="hint">Giữ <strong>W</strong> / <strong>Mũi tên lên</strong> / Chuột / Chạm để Wave bay lên • Phím <strong>R</strong> hoặc <strong>Enter</strong> để chơi lại nhanh</div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const scoreHud = document.getElementById("scoreHud");
+    const startOverlay = document.getElementById("startOverlay");
+    const gameOverOverlay = document.getElementById("gameOverOverlay");
+    const finalScoreEl = document.getElementById("finalScore");
+    const bestScoreEl = document.getElementById("bestScore");
+    const startBtn = document.getElementById("startBtn");
+    const restartBtn = document.getElementById("restartBtn");
+
+    const STORAGE_KEY = "flappy_bird_best_score_v1";
+    let bestScore = Number(localStorage.getItem(STORAGE_KEY) || 0);
+    bestScoreEl.textContent = bestScore;
+
+    let audioCtx = null;
+    function playTone(freq, duration, type = "sine", volume = 0.08) {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (_) {}
+    }
+
+    const GROUND_HEIGHT = 86;
+    const PLAYABLE_HEIGHT = canvas.height - GROUND_HEIGHT;
+
+    const pipeWidth = 54;
+    const pipeGap = 78; // Thu hẹp khoảng cách khe đường bay giữa 2 cột
+    const pipeSpeed = 2.6;
+    const pipeSpawnInterval = 105;
+
+    // Cấu hình nhân vật Wave xanh lá neon
+    const wave = {
+      x: 115,
+      y: PLAYABLE_HEIGHT * 0.45,
+      radius: 9,
+      slopeSpeed: pipeSpeed * 1.15,
+      angle: 0,
+      holding: false,
+      trail: []
+    };
+
+    let pipes = [];
+    let clouds = [
+      { x: 60, y: 80, scale: 0.9 },
+      { x: 240, y: 130, scale: 0.7 },
+      { x: 370, y: 65, scale: 1.0 }
+    ];
+
+    let gameState = "START";
+    let score = 0;
+    let groundOffset = 0;
+    let frameCount = 0;
+    let lastPipeFrame = 0;
+
+    // Cấu hình gai nằm ở hai đầu cột
+    const spikeHeight = 8;
+    const spikeWidth = 8;
+
+    function getTopSpikeBox(p) {
+      return {
+        x: p.x + 3,
+        y: p.topHeight,
+        w: pipeWidth - 6,
+        h: spikeHeight
+      };
+    }
+
+    function getBottomSpikeBox(p) {
+      return {
+        x: p.x + 3,
+        y: p.bottomY - spikeHeight,
+        w: pipeWidth - 6,
+        h: spikeHeight
+      };
+    }
+
+    function resetGame() {
+      wave.y = PLAYABLE_HEIGHT * 0.45;
+      wave.angle = 0;
+      wave.holding = false;
+      wave.trail = [{ x: wave.x, y: wave.y }];
+      pipes = [];
+      score = 0;
+      frameCount = 0;
+      lastPipeFrame = -pipeSpawnInterval + 25;
+      scoreHud.textContent = "0";
+    }
+
+    function startGame() {
+      resetGame();
+      gameState = "PLAYING";
+      startOverlay.classList.add("hidden");
+      gameOverOverlay.classList.add("hidden");
+    }
+
+    function setWaveHold(isHolding) {
+      if (gameState === "START" && isHolding) {
+        startGame();
+        wave.holding = true;
+        playTone(620, 0.06, "triangle", 0.05);
+        return;
+      }
+      if (gameState !== "PLAYING") {
+        wave.holding = false;
+        return;
+      }
+      if (wave.holding !== isHolding) {
+        wave.holding = isHolding;
+        playTone(isHolding ? 640 : 440, 0.05, "triangle", 0.05);
+      }
+    }
+
+    function triggerGameOver() {
+      if (gameState === "GAMEOVER") return;
+      gameState = "GAMEOVER";
+      wave.holding = false;
+      playTone(170, 0.25, "sawtooth", 0.08);
+
+      if (score > bestScore) {
+        bestScore = score;
+        localStorage.setItem(STORAGE_KEY, String(bestScore));
+      }
+
+      finalScoreEl.textContent = String(score);
+      bestScoreEl.textContent = String(bestScore);
+      gameOverOverlay.classList.remove("hidden");
+    }
+
+    function spawnPipe() {
+      const minTop = 55;
+      const maxTop = PLAYABLE_HEIGHT - pipeGap - 55;
+      const topHeight = Math.floor(Math.random() * (maxTop - minTop + 1)) + minTop;
+
+      pipes.push({
+        x: canvas.width + 10,
+        topHeight,
+        bottomY: topHeight + pipeGap,
+        passed: false
+      });
+    }
+
+    function circleRectCollision(cx, cy, cr, rx, ry, rw, rh) {
+      const closestX = Math.max(rx, Math.min(cx, rx + rw));
+      const closestY = Math.max(ry, Math.min(cy, ry + rh));
+      const dx = cx - closestX;
+      const dy = cy - closestY;
+      return dx * dx + dy * dy < cr * cr;
+    }
+
+    function update() {
+      const movingSpeed = gameState === "GAMEOVER" ? 0 : pipeSpeed;
+      groundOffset = (groundOffset + movingSpeed) % 24;
+
+      for (const cloud of clouds) {
+        cloud.x -= gameState === "GAMEOVER" ? 0.15 : 0.45;
+        if (cloud.x < -80) {
+          cloud.x = canvas.width + 60;
+        }
+      }
+
+      for (let i = wave.trail.length - 1; i >= 0; i--) {
+        wave.trail[i].x -= movingSpeed;
+        if (wave.trail[i].x < -40) {
+          wave.trail.splice(i, 1);
+        }
+      }
+
+      if (gameState === "START") {
+        wave.y = PLAYABLE_HEIGHT * 0.45 + Math.sin(Date.now() * 0.005) * 8;
+        wave.angle = 0;
+        return;
+      }
+
+      if (gameState !== "PLAYING") {
+        return;
+      }
+
+      frameCount++;
+
+      const vy = wave.holding ? -wave.slopeSpeed : wave.slopeSpeed;
+      wave.y += vy;
+      wave.angle = wave.holding ? -Math.PI / 4 : Math.PI / 4;
+
+      const lastPt = wave.trail[wave.trail.length - 1];
+      if (!lastPt || Math.abs(lastPt.y - wave.y) >= 1.5 || Math.abs(lastPt.x - wave.x) >= 2) {
+        wave.trail.push({ x: wave.x, y: wave.y });
+        if (wave.trail.length > 90) {
+          wave.trail.shift();
+        }
+      }
+
+      if (wave.y - wave.radius < 0) {
+        wave.y = wave.radius;
+        triggerGameOver();
+        return;
+      }
+
+      if (wave.y + wave.radius >= PLAYABLE_HEIGHT) {
+        wave.y = PLAYABLE_HEIGHT - wave.radius;
+        triggerGameOver();
+        return;
+      }
+
+      if (frameCount - lastPipeFrame >= pipeSpawnInterval) {
+        spawnPipe();
+        lastPipeFrame = frameCount;
+      }
+
+      for (let i = pipes.length - 1; i >= 0; i--) {
+        const p = pipes[i];
+        p.x -= pipeSpeed;
+
+        const hitTop = circleRectCollision(
+          wave.x, wave.y, wave.radius - 2,
+          p.x, 0, pipeWidth, p.topHeight
+        );
+
+        const hitBottom = circleRectCollision(
+          wave.x, wave.y, wave.radius - 2,
+          p.x, p.bottomY, pipeWidth, PLAYABLE_HEIGHT - p.bottomY
+        );
+
+        const topSpike = getTopSpikeBox(p);
+        const bottomSpike = getBottomSpikeBox(p);
+        const hitTopSpike = circleRectCollision(
+          wave.x, wave.y, wave.radius - 2,
+          topSpike.x, topSpike.y, topSpike.w, topSpike.h
+        );
+        const hitBottomSpike = circleRectCollision(
+          wave.x, wave.y, wave.radius - 2,
+          bottomSpike.x, bottomSpike.y, bottomSpike.w, bottomSpike.h
+        );
+
+        if (hitTop || hitBottom || hitTopSpike || hitBottomSpike) {
+          triggerGameOver();
+          return;
+        }
+
+        if (!p.passed && p.x + pipeWidth < wave.x) {
+          p.passed = true;
+          score += 1;
+          scoreHud.textContent = String(score);
+          playTone(760, 0.1, "sine", 0.07);
+        }
+
+        if (p.x + pipeWidth < -20) {
+          pipes.splice(i, 1);
+        }
+      }
+    }
+
+    function drawBackground() {
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, PLAYABLE_HEIGHT);
+      skyGrad.addColorStop(0, "#071a11");
+      skyGrad.addColorStop(1, "#0f3622");
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, canvas.width, PLAYABLE_HEIGHT);
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(57, 255, 20, 0.09)";
+      ctx.lineWidth = 1;
+      const gridStep = 28;
+      const offsetX = -(groundOffset % gridStep);
+      for (let x = offsetX; x <= canvas.width; x += gridStep) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, PLAYABLE_HEIGHT);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= PLAYABLE_HEIGHT; y += gridStep) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.fillStyle = "rgba(57, 255, 20, 0.14)";
+      for (const c of clouds) {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.scale(c.scale, c.scale);
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.arc(20, -6, 26, 0, Math.PI * 2);
+        ctx.arc(44, 0, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.fillStyle = "rgba(34, 197, 94, 0.22)";
+      for (let x = -20; x < canvas.width + 40; x += 50) {
+        ctx.beginPath();
+        ctx.arc(x, PLAYABLE_HEIGHT, 32, Math.PI, 0);
+        ctx.fill();
+      }
+    }
+
+    function drawSpikeCluster(p) {
+      const topSpike = getTopSpikeBox(p);
+      const bottomSpike = getBottomSpikeBox(p);
+
+      ctx.save();
+      ctx.fillStyle = "#ef4444";
+      ctx.strokeStyle = "#7f1d1d";
+      ctx.lineWidth = 1.8;
+
+      for (let x = topSpike.x; x + spikeWidth <= topSpike.x + topSpike.w + 1; x += spikeWidth) {
+        const centerX = x + spikeWidth / 2;
+        ctx.beginPath();
+        ctx.moveTo(x, topSpike.y);
+        ctx.lineTo(x + spikeWidth, topSpike.y);
+        ctx.lineTo(centerX, topSpike.y + spikeHeight);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      for (let x = bottomSpike.x; x + spikeWidth <= bottomSpike.x + bottomSpike.w + 1; x += spikeWidth) {
+        const centerX = x + spikeWidth / 2;
+        ctx.beginPath();
+        ctx.moveTo(x, bottomSpike.y + spikeHeight);
+        ctx.lineTo(x + spikeWidth, bottomSpike.y + spikeHeight);
+        ctx.lineTo(centerX, bottomSpike.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    function drawPipes() {
+      const capHeight = 20;
+      const capOverhang = 4;
+
+      for (const p of pipes) {
+        ctx.fillStyle = "#16a34a";
+        ctx.strokeStyle = "#39ff14";
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(p.x, 0, pipeWidth, p.topHeight);
+        ctx.strokeRect(p.x, -2, pipeWidth, p.topHeight + 2);
+
+        ctx.fillStyle = "#22c55e";
+        ctx.fillRect(p.x - capOverhang, p.topHeight - capHeight, pipeWidth + capOverhang * 2, capHeight);
+        ctx.strokeRect(p.x - capOverhang, p.topHeight - capHeight, pipeWidth + capOverhang * 2, capHeight);
+
+        const bottomHeight = PLAYABLE_HEIGHT - p.bottomY;
+        ctx.fillStyle = "#16a34a";
+        ctx.fillRect(p.x, p.bottomY, pipeWidth, bottomHeight);
+        ctx.strokeRect(p.x, p.bottomY, pipeWidth, bottomHeight + 2);
+
+        ctx.fillStyle = "#22c55e";
+        ctx.fillRect(p.x - capOverhang, p.bottomY, pipeWidth + capOverhang * 2, capHeight);
+        ctx.strokeRect(p.x - capOverhang, p.bottomY, pipeWidth + capOverhang * 2, capHeight);
+
+        drawSpikeCluster(p);
+      }
+    }
+
+    function drawGround() {
+      ctx.fillStyle = "#14532d";
+      ctx.fillRect(0, PLAYABLE_HEIGHT, canvas.width, 18);
+
+      ctx.fillStyle = "#39ff14";
+      for (let x = -24 - groundOffset; x < canvas.width + 24; x += 24) {
+        ctx.beginPath();
+        ctx.moveTo(x, PLAYABLE_HEIGHT + 18);
+        ctx.lineTo(x + 12, PLAYABLE_HEIGHT);
+        ctx.lineTo(x + 22, PLAYABLE_HEIGHT);
+        ctx.lineTo(x + 10, PLAYABLE_HEIGHT + 18);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.fillStyle = "#081c12";
+      ctx.fillRect(0, PLAYABLE_HEIGHT + 18, canvas.width, GROUND_HEIGHT - 18);
+
+      ctx.strokeStyle = "#39ff14";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, PLAYABLE_HEIGHT);
+      ctx.lineTo(canvas.width, PLAYABLE_HEIGHT);
+      ctx.stroke();
+    }
+
+    function drawWave() {
+      if (wave.trail.length > 1) {
+        ctx.save();
+        ctx.shadowColor = "#39ff14";
+        ctx.shadowBlur = 10;
+        ctx.strokeStyle = "#39ff14";
+        ctx.lineWidth = 4.5;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(wave.trail[0].x, wave.trail[0].y);
+        for (let i = 1; i < wave.trail.length; i++) {
+          ctx.lineTo(wave.trail[i].x, wave.trail[i].y);
+        }
+        ctx.lineTo(wave.x, wave.y);
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "#ecfdf5";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(wave.x, wave.y);
+      ctx.rotate(wave.angle);
+      ctx.shadowColor = "#39ff14";
+      ctx.shadowBlur = 12;
+
+      ctx.fillStyle = "#39ff14";
+      ctx.strokeStyle = "#052e16";
+      ctx.lineWidth = 2.2;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(14, 0);
+      ctx.lineTo(-11, -9.5);
+      ctx.lineTo(-5.5, 0);
+      ctx.lineTo(-11, 9.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.moveTo(6.5, 0);
+      ctx.lineTo(-5.5, -4);
+      ctx.lineTo(-2.5, 0);
+      ctx.lineTo(-5.5, 4);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawBackground();
+      drawPipes();
+      drawGround();
+      drawWave();
+    }
+
+    function loop() {
+      update();
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "ArrowUp" || e.code === "KeyW") {
+        e.preventDefault();
+        if (!e.repeat) {
+          setWaveHold(true);
+        }
+      } else if ((e.code === "KeyR" || e.code === "Enter") && gameState === "GAMEOVER") {
+        e.preventDefault();
+        startGame();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "ArrowUp" || e.code === "KeyW") {
+        e.preventDefault();
+        setWaveHold(false);
+      }
+    });
+
+    canvas.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      setWaveHold(true);
+    });
+
+    window.addEventListener("pointerup", () => {
+      setWaveHold(false);
+    });
+
+    window.addEventListener("pointercancel", () => {
+      setWaveHold(false);
+    });
+
+    startBtn.addEventListener("click", startGame);
+    restartBtn.addEventListener("click", startGame);
+
+    loop();
+  </script>
+</body>
+</html>
