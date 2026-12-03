@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
@@ -26,7 +26,12 @@
       overflow: hidden;
     }
 
-    .game-wrapper { position: relative; width: auto; height: 98vh; max-width: 98vw; aspect-ratio: 1 / 1;
+    .game-wrapper {
+      position: relative;
+      width: auto;
+      height: 98vh;
+      max-width: 98vw;
+      aspect-ratio: 1 / 1;
       overflow: hidden;
       box-shadow: 0 0 28px rgba(57, 255, 20, 0.25), 0 20px 50px rgba(0, 0, 0, 0.55);
       border: 3px solid rgba(57, 255, 20, 0.65);
@@ -162,7 +167,7 @@
     <div id="startOverlay" class="overlay">
       <div class="card">
         <h1>Wave Dash</h1>
-        <p><strong>Giữ W</strong>, <strong>Giữ Mũi tên lên</strong>, <strong>Giữ chuột</strong> hoặc <strong>Giữ chạm</strong> để Wave lao chéo lên; thả ra để lao chéo xuống và tránh gai ở hai đầu cột.</p>
+        <p><strong>Giữ W</strong>, <strong>Giữ Mũi tên lên</strong>, <strong>Giữ chuột</strong> hoặc <strong>Giữ chạm</strong> để Wave lao chéo lên; thả ra để lao chéo xuống và tránh gai ở hai đầu cột. Bay qua <strong>cổng hồng</strong> để thu nhỏ!</p>
         <button id="startBtn" class="btn" type="button">Bắt đầu chơi</button>
       </div>
     </div>
@@ -206,6 +211,7 @@
     bestScoreEl.textContent = bestScore;
 
     let audioCtx = null;
+
     function playTone(freq, duration, type = "sine", volume = 0.08) {
       try {
         if (!audioCtx) {
@@ -231,22 +237,29 @@
     const PLAYABLE_HEIGHT = canvas.height - GROUND_HEIGHT;
 
     const pipeWidth = 54;
-    const pipeGap = 78; // Thu hẹp khoảng cách khe đường bay giữa 2 cột
+    const pipeGap = 78;
     const pipeSpeed = 2.6;
     const pipeSpawnInterval = 105;
 
-    // Cấu hình nhân vật Wave xanh lá neon
+    // Cấu hình nhân vật Wave xanh lá neon + chế độ Mini
+    const BASE_RADIUS = 9;
+    const BASE_SLOPE_SPEED = pipeSpeed * 1.15;
+
     const wave = {
       x: 115,
       y: PLAYABLE_HEIGHT * 0.45,
-      radius: 9,
-      slopeSpeed: pipeSpeed * 1.15,
+      radius: BASE_RADIUS,
+      slopeSpeed: BASE_SLOPE_SPEED,
       angle: 0,
       holding: false,
+      isMini: false,
       trail: []
     };
 
     let pipes = [];
+    let portals = [];
+    let pipeSpawnCount = 0;
+
     let clouds = [
       { x: 60, y: 80, scale: 0.9 },
       { x: 240, y: 130, scale: 0.7 },
@@ -281,12 +294,26 @@
       };
     }
 
+    function setWaveSize(mini) {
+      wave.isMini = mini;
+      if (mini) {
+        wave.radius = 5.2;
+        wave.slopeSpeed = BASE_SLOPE_SPEED * 1.55; // Bay dốc hơn (~60 độ) chuẩn Mini Wave
+      } else {
+        wave.radius = BASE_RADIUS;
+        wave.slopeSpeed = BASE_SLOPE_SPEED;
+      }
+    }
+
     function resetGame() {
       wave.y = PLAYABLE_HEIGHT * 0.45;
       wave.angle = 0;
       wave.holding = false;
-      wave.trail = [{ x: wave.x, y: wave.y }];
+      setWaveSize(false);
+      wave.trail = [{ x: wave.x, y: wave.y, isMini: false }];
       pipes = [];
+      portals = [];
+      pipeSpawnCount = 0;
       score = 0;
       frameCount = 0;
       lastPipeFrame = -pipeSpawnInterval + 25;
@@ -307,10 +334,12 @@
         playTone(620, 0.06, "triangle", 0.05);
         return;
       }
+
       if (gameState !== "PLAYING") {
         wave.holding = false;
         return;
       }
+
       if (wave.holding !== isHolding) {
         wave.holding = isHolding;
         playTone(isHolding ? 640 : 440, 0.05, "triangle", 0.05);
@@ -337,13 +366,40 @@
       const minTop = 55;
       const maxTop = PLAYABLE_HEIGHT - pipeGap - 55;
       const topHeight = Math.floor(Math.random() * (maxTop - minTop + 1)) + minTop;
+      const pipeX = canvas.width + 10;
 
       pipes.push({
-        x: canvas.width + 10,
+        x: pipeX,
         topHeight,
         bottomY: topHeight + pipeGap,
         passed: false
       });
+
+      pipeSpawnCount++;
+
+      // Cứ cột thứ 4 sinh cổng Mini (hồng), cột thứ 9 sinh cổng Normal (xanh lá), lặp lại chu kỳ 9 cột
+      const cyclePos = pipeSpawnCount % 9;
+      if (cyclePos === 4 || cyclePos === 0) {
+        const portalType = cyclePos === 4 ? "mini" : "normal";
+        const portalWidth = 28;
+        const portalHeight = 104;
+        // Đặt cổng nằm giữa khoảng trống trước cột này để người chơi dễ căn đường bay
+        const portalX = pipeX - (pipeSpeed * pipeSpawnInterval) * 0.48;
+        const gapCenterY = topHeight + pipeGap / 2;
+        const portalY = Math.max(
+          20,
+          Math.min(PLAYABLE_HEIGHT - portalHeight - 20, gapCenterY - portalHeight / 2)
+        );
+
+        portals.push({
+          x: portalX,
+          y: portalY,
+          w: portalWidth,
+          h: portalHeight,
+          type: portalType,
+          triggered: false
+        });
+      }
     }
 
     function circleRectCollision(cx, cy, cr, rx, ry, rw, rh) {
@@ -356,6 +412,7 @@
 
     function update() {
       const movingSpeed = gameState === "GAMEOVER" ? 0 : pipeSpeed;
+
       groundOffset = (groundOffset + movingSpeed) % 24;
 
       for (const cloud of clouds) {
@@ -386,12 +443,13 @@
 
       const vy = wave.holding ? -wave.slopeSpeed : wave.slopeSpeed;
       wave.y += vy;
-      wave.angle = wave.holding ? -Math.PI / 4 : Math.PI / 4;
+      // Góc nghiêng khớp với hướng vận tốc thực tế (45 độ khi thường, ~57 độ khi Mini)
+      wave.angle = Math.atan2(vy, pipeSpeed);
 
       const lastPt = wave.trail[wave.trail.length - 1];
       if (!lastPt || Math.abs(lastPt.y - wave.y) >= 1.5 || Math.abs(lastPt.x - wave.x) >= 2) {
-        wave.trail.push({ x: wave.x, y: wave.y });
-        if (wave.trail.length > 90) {
+        wave.trail.push({ x: wave.x, y: wave.y, isMini: wave.isMini });
+        if (wave.trail.length > 95) {
           wave.trail.shift();
         }
       }
@@ -413,29 +471,74 @@
         lastPipeFrame = frameCount;
       }
 
+      // Cập nhật và kiểm tra va chạm với Portal
+      for (let i = portals.length - 1; i >= 0; i--) {
+        const pt = portals[i];
+        pt.x -= pipeSpeed;
+
+        if (
+          !pt.triggered &&
+          circleRectCollision(wave.x, wave.y, wave.radius, pt.x, pt.y, pt.w, pt.h)
+        ) {
+          pt.triggered = true;
+          const becomeMini = pt.type === "mini";
+          if (wave.isMini !== becomeMini) {
+            setWaveSize(becomeMini);
+            // Thêm điểm gãy nét ngay vị trí đổi kích thước
+            wave.trail.push({ x: wave.x, y: wave.y, isMini: wave.isMini });
+            playTone(becomeMini ? 980 : 520, 0.14, "square", 0.07);
+          }
+        }
+
+        if (pt.x + pt.w < -40) {
+          portals.splice(i, 1);
+        }
+      }
+
       for (let i = pipes.length - 1; i >= 0; i--) {
         const p = pipes[i];
         p.x -= pipeSpeed;
 
-        const hitTop = circleRectCollision(
-          wave.x, wave.y, wave.radius - 2,
-          p.x, 0, pipeWidth, p.topHeight
-        );
+        const hitRadius = Math.max(2, wave.radius - 1.5);
 
+        const hitTop = circleRectCollision(
+          wave.x,
+          wave.y,
+          hitRadius,
+          p.x,
+          0,
+          pipeWidth,
+          p.topHeight
+        );
         const hitBottom = circleRectCollision(
-          wave.x, wave.y, wave.radius - 2,
-          p.x, p.bottomY, pipeWidth, PLAYABLE_HEIGHT - p.bottomY
+          wave.x,
+          wave.y,
+          hitRadius,
+          p.x,
+          p.bottomY,
+          pipeWidth,
+          PLAYABLE_HEIGHT - p.bottomY
         );
 
         const topSpike = getTopSpikeBox(p);
         const bottomSpike = getBottomSpikeBox(p);
         const hitTopSpike = circleRectCollision(
-          wave.x, wave.y, wave.radius - 2,
-          topSpike.x, topSpike.y, topSpike.w, topSpike.h
+          wave.x,
+          wave.y,
+          hitRadius,
+          topSpike.x,
+          topSpike.y,
+          topSpike.w,
+          topSpike.h
         );
         const hitBottomSpike = circleRectCollision(
-          wave.x, wave.y, wave.radius - 2,
-          bottomSpike.x, bottomSpike.y, bottomSpike.w, bottomSpike.h
+          wave.x,
+          wave.y,
+          hitRadius,
+          bottomSpike.x,
+          bottomSpike.y,
+          bottomSpike.w,
+          bottomSpike.h
         );
 
         if (hitTop || hitBottom || hitTopSpike || hitBottomSpike) {
@@ -500,6 +603,63 @@
         ctx.beginPath();
         ctx.arc(x, PLAYABLE_HEIGHT, 32, Math.PI, 0);
         ctx.fill();
+      }
+    }
+
+    function drawPortals() {
+      const pulse = Math.sin(Date.now() * 0.008) * 2;
+
+      for (const pt of portals) {
+        const isMini = pt.type === "mini";
+        const mainColor = isMini ? "#f43fff" : "#39ff14";
+        const innerColor = isMini ? "#701a75" : "#052e16";
+
+        const cx = pt.x + pt.w / 2;
+        const cy = pt.y + pt.h / 2;
+        const rx = pt.w / 2;
+        const ry = pt.h / 2 - 8;
+
+        ctx.save();
+        ctx.shadowColor = mainColor;
+        ctx.shadowBlur = 14 + pulse;
+
+        // Lõi tối bên trong cổng
+        ctx.fillStyle = innerColor;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx * 0.72, ry * 0.88, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Vành cổng chính
+        ctx.strokeStyle = mainColor;
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Viền trắng sáng bên trong tạo hiệu ứng neon sắc nét
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx * 0.85, ry * 0.92, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Các răng cưa / pixel glitch đặc trưng quanh vành cổng
+        ctx.fillStyle = mainColor;
+        for (let angle = -Math.PI * 0.4; angle <= Math.PI * 0.4; angle += 0.32) {
+          const gx = cx + Math.cos(angle) * (rx + 2);
+          const gy = cy + Math.sin(angle) * ry;
+          ctx.fillRect(gx - 3, gy - 2.5, 6, 5);
+        }
+
+        // Hai quả cầu phát sáng ở đỉnh và đáy cổng
+        ctx.fillStyle = mainColor;
+        ctx.beginPath();
+        ctx.arc(cx, pt.y + 3, 4.2, 0, Math.PI * 2);
+        ctx.arc(cx, pt.y + pt.h - 3, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
       }
     }
 
@@ -592,14 +752,17 @@
     }
 
     function drawWave() {
+      const scale = wave.isMini ? 0.58 : 1;
+
       if (wave.trail.length > 1) {
         ctx.save();
-        ctx.shadowColor = "#39ff14";
+        ctx.shadowColor = wave.isMini ? "#f43fff" : "#39ff14";
         ctx.shadowBlur = 10;
         ctx.strokeStyle = "#39ff14";
-        ctx.lineWidth = 4.5;
+        ctx.lineWidth = 4.5 * scale;
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
+
         ctx.beginPath();
         ctx.moveTo(wave.trail[0].x, wave.trail[0].y);
         for (let i = 1; i < wave.trail.length; i++) {
@@ -610,7 +773,7 @@
 
         ctx.shadowBlur = 0;
         ctx.strokeStyle = "#ecfdf5";
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2 * scale;
         ctx.stroke();
         ctx.restore();
       }
@@ -618,13 +781,15 @@
       ctx.save();
       ctx.translate(wave.x, wave.y);
       ctx.rotate(wave.angle);
-      ctx.shadowColor = "#39ff14";
-      ctx.shadowBlur = 12;
+      ctx.scale(scale, scale);
 
+      ctx.shadowColor = wave.isMini ? "#f43fff" : "#39ff14";
+      ctx.shadowBlur = 12;
       ctx.fillStyle = "#39ff14";
       ctx.strokeStyle = "#052e16";
       ctx.lineWidth = 2.2;
       ctx.lineJoin = "round";
+
       ctx.beginPath();
       ctx.moveTo(14, 0);
       ctx.lineTo(-11, -9.5);
@@ -651,6 +816,7 @@
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       drawBackground();
       drawPipes();
+      drawPortals();
       drawGround();
       drawWave();
     }
