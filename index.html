@@ -667,7 +667,7 @@
         if (!e.repeat) {
           setWaveHold(true);
         }
-      } else if ((e.code === "KeyR" || e.code === "Enter") && gameState === "GAMEOVER") {
+      } else if ((e.code === "KeyR" || e.code === "ArrowUp") && gameState === "GAMEOVER") {
         e.preventDefault();
         startGame();
       }
