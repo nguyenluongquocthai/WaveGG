@@ -298,7 +298,7 @@
       wave.isMini = mini;
       if (mini) {
         wave.radius = 5.2;
-        wave.slopeSpeed = BASE_SLOPE_SPEED * 1.55;
+        wave.slopeSpeed = BASE_SLOPE_SPEED * 1.55; // Bay dốc hơn (~60 độ) chuẩn Mini Wave
       } else {
         wave.radius = BASE_RADIUS;
         wave.slopeSpeed = BASE_SLOPE_SPEED;
@@ -383,9 +383,8 @@
         const portalType = cyclePos === 4 ? "mini" : "normal";
         const portalWidth = 28;
         const portalHeight = 104;
-        // Căn tâm cổng vào đúng chính giữa khoảng cách giữa 2 cột
-        const spanBetweenPipes = pipeSpeed * pipeSpawnInterval;
-        const portalX = pipeX - spanBetweenPipes * 0.5 - portalWidth * 0.5;
+        // Đặt cổng nằm giữa khoảng trống trước cột này để người chơi dễ căn đường bay
+        const portalX = pipeX - (pipeSpeed * pipeSpawnInterval) * 0.48;
         const gapCenterY = topHeight + pipeGap / 2;
         const portalY = Math.max(
           20,
@@ -444,6 +443,7 @@
 
       const vy = wave.holding ? -wave.slopeSpeed : wave.slopeSpeed;
       wave.y += vy;
+      // Góc nghiêng khớp với hướng vận tốc thực tế (45 độ khi thường, ~57 độ khi Mini)
       wave.angle = Math.atan2(vy, pipeSpeed);
 
       const lastPt = wave.trail[wave.trail.length - 1];
@@ -471,6 +471,7 @@
         lastPipeFrame = frameCount;
       }
 
+      // Cập nhật và kiểm tra va chạm với Portal
       for (let i = portals.length - 1; i >= 0; i--) {
         const pt = portals[i];
         pt.x -= pipeSpeed;
@@ -483,6 +484,7 @@
           const becomeMini = pt.type === "mini";
           if (wave.isMini !== becomeMini) {
             setWaveSize(becomeMini);
+            // Thêm điểm gãy nét ngay vị trí đổi kích thước
             wave.trail.push({ x: wave.x, y: wave.y, isMini: wave.isMini });
             playTone(becomeMini ? 980 : 520, 0.14, "square", 0.07);
           }
@@ -621,17 +623,20 @@
         ctx.shadowColor = mainColor;
         ctx.shadowBlur = 14 + pulse;
 
+        // Lõi tối bên trong cổng
         ctx.fillStyle = innerColor;
         ctx.beginPath();
         ctx.ellipse(cx, cy, rx * 0.72, ry * 0.88, 0, 0, Math.PI * 2);
         ctx.fill();
 
+        // Vành cổng chính
         ctx.strokeStyle = mainColor;
         ctx.lineWidth = 4.5;
         ctx.beginPath();
         ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
         ctx.stroke();
 
+        // Viền trắng sáng bên trong tạo hiệu ứng neon sắc nét
         ctx.shadowBlur = 0;
         ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 1.5;
@@ -639,6 +644,7 @@
         ctx.ellipse(cx, cy, rx * 0.85, ry * 0.92, 0, 0, Math.PI * 2);
         ctx.stroke();
 
+        // Các răng cưa / pixel glitch đặc trưng quanh vành cổng
         ctx.fillStyle = mainColor;
         for (let angle = -Math.PI * 0.4; angle <= Math.PI * 0.4; angle += 0.32) {
           const gx = cx + Math.cos(angle) * (rx + 2);
@@ -646,6 +652,7 @@
           ctx.fillRect(gx - 3, gy - 2.5, 6, 5);
         }
 
+        // Hai quả cầu phát sáng ở đỉnh và đáy cổng
         ctx.fillStyle = mainColor;
         ctx.beginPath();
         ctx.arc(cx, pt.y + 3, 4.2, 0, Math.PI * 2);
