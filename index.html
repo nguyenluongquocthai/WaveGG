@@ -257,8 +257,9 @@
 
     let pipes = [];
     let particles = [];
+    let deathShockwaves = [];
 
-    const MAX_PARTICLES = 70;
+    const MAX_PARTICLES = 85;
     let shakeFrames = 0;
     let shakeIntensity = 0;
 
@@ -323,6 +324,32 @@
       }
     }
 
+    function spawnDeathExplosion(x, y) {
+      deathShockwaves.push(
+        { x, y, radius: 6, growth: 4.8, alpha: 0.95, color: "#39ff14", lineWidth: 3.5 },
+        { x, y, radius: 3, growth: 3.2, alpha: 0.85, color: "#ffffff", lineWidth: 2 }
+      );
+
+      for (let i = 0; i < 28; i++) {
+        if (particles.length >= MAX_PARTICLES) {
+          particles.shift();
+        }
+        const angle = (Math.PI * 2 * i) / 28 + (Math.random() - 0.5) * 0.22;
+        const speed = 1.6 + Math.random() * 4.4;
+        const isWhite = i % 4 === 0;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 1,
+          decay: 0.026 + Math.random() * 0.022,
+          size: isWhite ? 3 + Math.random() * 2 : 2.5 + Math.random() * 3.2,
+          color: isWhite ? "#ffffff" : "#39ff14"
+        });
+      }
+    }
+
     function setWaveSize(mini) {
       wave.isMini = mini;
       if (mini) {
@@ -342,6 +369,7 @@
       wave.trail = [{ x: wave.x, y: wave.y, isMini: false }];
       pipes = [];
       particles = [];
+      deathShockwaves = [];
       shakeFrames = 0;
       shakeIntensity = 0;
       score = 0;
@@ -382,10 +410,9 @@
       if (gameState === "GAMEOVER") return;
       gameState = "GAMEOVER";
       wave.holding = false;
-      shakeFrames = 7;
-      shakeIntensity = 4.5;
-      spawnParticles(wave.x, wave.y, 18, "#39ff14", 1.35);
-      spawnParticles(wave.x, wave.y, 8, "#ffffff", 1.1);
+      shakeFrames = 9;
+      shakeIntensity = 5.5;
+      spawnDeathExplosion(wave.x, wave.y);
       playTone(170, 0.25, "sawtooth", 0.08);
 
       if (score > bestScore) {
@@ -429,9 +456,21 @@
         const pt = particles[i];
         pt.x += pt.vx;
         pt.y += pt.vy;
+        pt.vx *= 0.96;
+        pt.vy *= 0.96;
         pt.life -= pt.decay;
         if (pt.life <= 0) {
           particles.splice(i, 1);
+        }
+      }
+
+      for (let i = deathShockwaves.length - 1; i >= 0; i--) {
+        const sw = deathShockwaves[i];
+        sw.radius += sw.growth;
+        sw.growth *= 0.92;
+        sw.alpha -= 0.042;
+        if (sw.alpha <= 0) {
+          deathShockwaves.splice(i, 1);
         }
       }
 
@@ -718,6 +757,19 @@
     }
 
     function drawEffects() {
+      if (deathShockwaves.length > 0) {
+        ctx.save();
+        for (const sw of deathShockwaves) {
+          ctx.globalAlpha = Math.max(0, sw.alpha);
+          ctx.strokeStyle = sw.color;
+          ctx.lineWidth = sw.lineWidth;
+          ctx.beginPath();
+          ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       if (particles.length > 0) {
         ctx.save();
         for (const pt of particles) {
@@ -743,7 +795,9 @@
         for (let i = 1; i < wave.trail.length; i++) {
           ctx.lineTo(wave.trail[i].x, wave.trail[i].y);
         }
-        ctx.lineTo(wave.x, wave.y);
+        if (gameState !== "GAMEOVER") {
+          ctx.lineTo(wave.x, wave.y);
+        }
         ctx.stroke();
 
         ctx.strokeStyle = "#39ff14";
@@ -754,6 +808,10 @@
         ctx.lineWidth = 1.8 * scale;
         ctx.stroke();
         ctx.restore();
+      }
+
+      if (gameState === "GAMEOVER") {
+        return;
       }
 
       ctx.save();
@@ -800,8 +858,8 @@
       drawBackground();
       drawPipes();
       drawGround();
-      drawEffects();
       drawWave();
+      drawEffects();
       ctx.restore();
     }
 
