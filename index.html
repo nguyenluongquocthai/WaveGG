@@ -29,8 +29,8 @@
     .game-wrapper {
       position: relative;
       width: auto;
-      height: 98vh;
-      max-width: 98vw;
+      height: 94vh;
+      max-width: 96vw;
       aspect-ratio: 1 / 1;
       overflow: hidden;
       box-shadow: 0 0 28px rgba(57, 255, 20, 0.25), 0 20px 50px rgba(0, 0, 0, 0.55);
@@ -57,6 +57,7 @@
       text-shadow: 0 0 12px rgba(57, 255, 20, 0.75), 0 3px 0 #052e16;
       pointer-events: none;
       z-index: 2;
+      transition: color 0.25s ease, text-shadow 0.25s ease;
     }
 
     .overlay {
@@ -150,11 +151,35 @@
       border-bottom-width: 2px;
     }
 
-    .hint {
-      margin-top: 12px;
+    .controls-bar {
+      margin-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
       font-size: 13px;
-      color: rgba(187, 247, 208, 0.85);
+      color: rgba(187, 247, 208, 0.88);
       text-align: center;
+      padding: 0 12px;
+    }
+
+    .chill-btn {
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      border-radius: 999px;
+      border: 1px solid rgba(57, 255, 20, 0.55);
+      background: rgba(20, 83, 45, 0.55);
+      color: #bbf7d0;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .chill-btn.active {
+      background: #22c55e;
+      color: #052e16;
+      border-color: #86efac;
     }
   </style>
 </head>
@@ -192,7 +217,10 @@
     </div>
   </div>
 
-  <div class="hint">Giữ <strong>W</strong> / <strong>Mũi tên lên</strong> / Chuột / Chạm để Wave bay lên • Phím <strong>R</strong> hoặc <strong>ArrowUp</strong> để chơi lại nhanh</div>
+  <div class="controls-bar">
+    <span>Giữ <strong>W</strong> / <strong>Mũi tên lên</strong> / Chuột / Chạm để bay • <strong>R</strong> / <strong>ArrowUp</strong> chơi lại nhanh</span>
+    <button id="chillBtn" class="chill-btn" type="button">Nhịp chậm: Tắt</button>
+  </div>
 
   <script>
     const canvas = document.getElementById("gameCanvas");
@@ -205,12 +233,76 @@
     const bestScoreEl = document.getElementById("bestScore");
     const startBtn = document.getElementById("startBtn");
     const restartBtn = document.getElementById("restartBtn");
+    const chillBtn = document.getElementById("chillBtn");
 
     const STORAGE_KEY = "flappy_bird_best_score_v1";
     let bestScore = Number(localStorage.getItem(STORAGE_KEY) || 0);
     bestScoreEl.textContent = bestScore;
 
+    const THEMES = [
+      {
+        neon: "#39ff14",
+        neonRgb: "57, 255, 20",
+        softRgb: "134, 239, 172",
+        pipeBody: "#16a34a",
+        pipeCap: "#22c55e",
+        skyTop: "#071a11",
+        skyBottom: "#0f3622",
+        groundTop: "#14532d",
+        groundBottom: "#081c12",
+        hudShadow: "0 0 12px rgba(57, 255, 20, 0.75), 0 3px 0 #052e16"
+      },
+      {
+        neon: "#22d3ee",
+        neonRgb: "34, 211, 238",
+        softRgb: "165, 243, 252",
+        pipeBody: "#0891b2",
+        pipeCap: "#06b6d4",
+        skyTop: "#061822",
+        skyBottom: "#0c3142",
+        groundTop: "#164e63",
+        groundBottom: "#071821",
+        hudShadow: "0 0 12px rgba(34, 211, 238, 0.75), 0 3px 0 #083344"
+      },
+      {
+        neon: "#facc15",
+        neonRgb: "250, 204, 21",
+        softRgb: "254, 240, 138",
+        pipeBody: "#ca8a04",
+        pipeCap: "#eab308",
+        skyTop: "#1a1506",
+        skyBottom: "#362b0c",
+        groundTop: "#713f12",
+        groundBottom: "#1c1506",
+        hudShadow: "0 0 12px rgba(250, 204, 21, 0.75), 0 3px 0 #422006"
+      },
+      {
+        neon: "#e879f9",
+        neonRgb: "232, 121, 249",
+        softRgb: "245, 208, 254",
+        pipeBody: "#a21caf",
+        pipeCap: "#c026d3",
+        skyTop: "#18071f",
+        skyBottom: "#2f0e3d",
+        groundTop: "#701a75",
+        groundBottom: "#17061e",
+        hudShadow: "0 0 12px rgba(232, 121, 249, 0.75), 0 3px 0 #4a044e"
+      }
+    ];
+
+    function getCurrentTheme() {
+      const idx = Math.floor(score / 10) % THEMES.length;
+      return THEMES[idx];
+    }
+
+    function applyHudTheme() {
+      const theme = getCurrentTheme();
+      scoreHud.style.color = theme.neon;
+      scoreHud.style.textShadow = theme.hudShadow;
+    }
+
     let audioCtx = null;
+    let holdCombo = 0;
 
     function playTone(freq, duration, type = "sine", volume = 0.08) {
       try {
@@ -240,17 +332,24 @@
     const maxPipeWidth = 74;
     const minPipeGap = 68;
     const maxPipeGap = 92;
-    const pipeSpeed = 2.6;
+    const BASE_PIPE_SPEED = 2.6;
     const pipeSpawnInterval = 112;
 
+    let chillMode = false;
+    function getMoveSpeed() {
+      return chillMode ? BASE_PIPE_SPEED * 0.8 : BASE_PIPE_SPEED;
+    }
+
     const BASE_RADIUS = 9;
-    const BASE_SLOPE_SPEED = pipeSpeed * 1.15;
+    function getBaseSlopeSpeed() {
+      return getMoveSpeed() * 1.15;
+    }
 
     const wave = {
       x: 115,
       y: PLAYABLE_HEIGHT * 0.45,
       radius: BASE_RADIUS,
-      slopeSpeed: BASE_SLOPE_SPEED,
+      slopeSpeed: getBaseSlopeSpeed(),
       angle: 0,
       holding: false,
       isMini: false,
@@ -260,6 +359,7 @@
     let pipes = [];
     let particles = [];
     let deathShockwaves = [];
+    let floatingTexts = [];
 
     const MAX_PARTICLES = 85;
     let shakeFrames = 0;
@@ -306,7 +406,8 @@
       };
     }
 
-    function spawnParticles(x, y, count, color = "#39ff14", speedScale = 1) {
+    function spawnParticles(x, y, count, color = null, speedScale = 1) {
+      const activeColor = color || getCurrentTheme().neon;
       for (let i = 0; i < count; i++) {
         if (particles.length >= MAX_PARTICLES) {
           particles.shift();
@@ -321,14 +422,15 @@
           life: 1,
           decay: 0.045 + Math.random() * 0.03,
           size: 2 + Math.random() * 2.2,
-          color
+          color: activeColor
         });
       }
     }
 
     function spawnDeathExplosion(x, y) {
+      const neon = getCurrentTheme().neon;
       deathShockwaves.push(
-        { x, y, radius: 6, growth: 4.8, alpha: 0.95, color: "#39ff14", lineWidth: 3.5 },
+        { x, y, radius: 6, growth: 4.8, alpha: 0.95, color: neon, lineWidth: 3.5 },
         { x, y, radius: 3, growth: 3.2, alpha: 0.85, color: "#ffffff", lineWidth: 2 }
       );
 
@@ -347,19 +449,26 @@
           life: 1,
           decay: 0.026 + Math.random() * 0.022,
           size: isWhite ? 3 + Math.random() * 2 : 2.5 + Math.random() * 3.2,
-          color: isWhite ? "#ffffff" : "#39ff14"
+          color: isWhite ? "#ffffff" : neon
         });
       }
     }
 
+    function addScore(points) {
+      score += points;
+      scoreHud.textContent = String(score);
+      applyHudTheme();
+    }
+
     function setWaveSize(mini) {
       wave.isMini = mini;
+      const baseSlope = getBaseSlopeSpeed();
       if (mini) {
         wave.radius = 5.2;
-        wave.slopeSpeed = BASE_SLOPE_SPEED * 1.55;
+        wave.slopeSpeed = baseSlope * 1.55;
       } else {
         wave.radius = BASE_RADIUS;
-        wave.slopeSpeed = BASE_SLOPE_SPEED;
+        wave.slopeSpeed = baseSlope;
       }
     }
 
@@ -367,17 +476,20 @@
       wave.y = PLAYABLE_HEIGHT * 0.45;
       wave.angle = 0;
       wave.holding = false;
+      holdCombo = 0;
       setWaveSize(false);
       wave.trail = [{ x: wave.x, y: wave.y, isMini: false }];
       pipes = [];
       particles = [];
       deathShockwaves = [];
+      floatingTexts = [];
       shakeFrames = 0;
       shakeIntensity = 0;
       score = 0;
       frameCount = 0;
       lastPipeFrame = -pipeSpawnInterval + 25;
       scoreHud.textContent = "0";
+      applyHudTheme();
     }
 
     function startGame() {
@@ -391,7 +503,8 @@
       if (gameState === "START" && isHolding) {
         startGame();
         wave.holding = true;
-        spawnParticles(wave.x - 6, wave.y, 6, "#39ff14", 0.8);
+        holdCombo = 1;
+        spawnParticles(wave.x - 6, wave.y, 6, null, 0.8);
         playTone(620, 0.06, "triangle", 0.05);
         return;
       }
@@ -403,8 +516,10 @@
 
       if (wave.holding !== isHolding) {
         wave.holding = isHolding;
-        spawnParticles(wave.x - 5, wave.y, 5, isHolding ? "#86efac" : "#39ff14", 0.75);
-        playTone(isHolding ? 640 : 440, 0.05, "triangle", 0.05);
+        holdCombo = Math.min(8, holdCombo + 1);
+        const pitchBoost = (holdCombo - 1) * 28;
+        spawnParticles(wave.x - 5, wave.y, 5, isHolding ? "#ffffff" : null, 0.75);
+        playTone((isHolding ? 640 : 440) + pitchBoost, 0.05, "triangle", 0.05);
       }
     }
 
@@ -412,6 +527,7 @@
       if (gameState === "GAMEOVER") return;
       gameState = "GAMEOVER";
       wave.holding = false;
+      holdCombo = 0;
       shakeFrames = 9;
       shakeIntensity = 5.5;
       spawnDeathExplosion(wave.x, wave.y);
@@ -430,26 +546,38 @@
     function spawnPipe() {
       const width = Math.floor(Math.random() * (maxPipeWidth - minPipeWidth + 1)) + minPipeWidth;
       const gap = Math.floor(Math.random() * (maxPipeGap - minPipeGap + 1)) + minPipeGap;
-      const minTop = 36;
-      const maxTop = Math.max(minTop + 20, PLAYABLE_HEIGHT - gap - 36);
+      const minTop = 44;
+      const maxTop = Math.max(minTop + 20, PLAYABLE_HEIGHT - gap - 44);
 
       const roll = Math.random();
-      let topHeight;
+      let baseTopHeight;
       if (roll < 0.3) {
-        topHeight = Math.floor(minTop + Math.random() * ((maxTop - minTop) * 0.35));
+        baseTopHeight = Math.floor(minTop + Math.random() * ((maxTop - minTop) * 0.35));
       } else if (roll > 0.7) {
-        topHeight = Math.floor(minTop + (maxTop - minTop) * 0.65 + Math.random() * ((maxTop - minTop) * 0.35));
+        baseTopHeight = Math.floor(minTop + (maxTop - minTop) * 0.65 + Math.random() * ((maxTop - minTop) * 0.35));
       } else {
-        topHeight = Math.floor(Math.random() * (maxTop - minTop + 1)) + minTop;
+        baseTopHeight = Math.floor(Math.random() * (maxTop - minTop + 1)) + minTop;
       }
 
+      const oscillating = Math.random() < 0.35;
+      const amp = oscillating ? 10 + Math.random() * 8 : 0;
+      const freq = oscillating ? 0.032 + Math.random() * 0.015 : 0;
+      const phase = Math.random() * Math.PI * 2;
       const pipeX = canvas.width + 10;
 
       pipes.push({
         x: pipeX,
         width,
-        topHeight,
-        bottomY: topHeight + gap,
+        gap,
+        baseTopHeight,
+        topHeight: baseTopHeight,
+        bottomY: baseTopHeight + gap,
+        oscillating,
+        amp,
+        freq,
+        phase,
+        age: 0,
+        minCloseDist: Infinity,
         passed: false
       });
     }
@@ -460,6 +588,12 @@
       const dx = cx - closestX;
       const dy = cy - closestY;
       return dx * dx + dy * dy < cr * cr;
+    }
+
+    function distanceToRectEdge(cx, cy, rx, ry, rw, rh) {
+      const closestX = Math.max(rx, Math.min(cx, rx + rw));
+      const closestY = Math.max(ry, Math.min(cy, ry + rh));
+      return Math.hypot(cx - closestX, cy - closestY);
     }
 
     function updateEffects(movingSpeed) {
@@ -489,6 +623,16 @@
         }
       }
 
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.x -= movingSpeed * 0.45;
+        ft.y -= 0.95;
+        ft.alpha -= 0.025;
+        if (ft.alpha <= 0) {
+          floatingTexts.splice(i, 1);
+        }
+      }
+
       for (const sp of bgSparks) {
         sp.x -= sp.speed + movingSpeed * 0.12;
         if (sp.x < -10) {
@@ -498,7 +642,7 @@
     }
 
     function update() {
-      const movingSpeed = gameState === "GAMEOVER" ? 0 : pipeSpeed;
+      const movingSpeed = gameState === "GAMEOVER" ? 0 : getMoveSpeed();
 
       groundOffset = (groundOffset + movingSpeed) % 24;
 
@@ -530,12 +674,15 @@
 
       frameCount++;
 
+      const currentSlope = getBaseSlopeSpeed();
+      wave.slopeSpeed = wave.isMini ? currentSlope * 1.55 : currentSlope;
+
       const vy = wave.holding ? -wave.slopeSpeed : wave.slopeSpeed;
       wave.y += vy;
-      wave.angle = Math.atan2(vy, pipeSpeed);
+      wave.angle = Math.atan2(vy, movingSpeed);
 
       if (frameCount % 3 === 0) {
-        spawnParticles(wave.x - 8, wave.y - vy * 0.4, 1, "#39ff14", 0.45);
+        spawnParticles(wave.x - 8, wave.y - vy * 0.4, 1, null, 0.45);
       }
 
       const lastPt = wave.trail[wave.trail.length - 1];
@@ -565,7 +712,16 @@
 
       for (let i = pipes.length - 1; i >= 0; i--) {
         const p = pipes[i];
-        p.x -= pipeSpeed;
+        p.x -= movingSpeed;
+        p.age++;
+
+        if (p.oscillating) {
+          const minTop = 44;
+          const maxTop = Math.max(minTop + 20, PLAYABLE_HEIGHT - p.gap - 44);
+          const nextTop = p.baseTopHeight + Math.sin(p.age * p.freq + p.phase) * p.amp;
+          p.topHeight = Math.max(minTop, Math.min(maxTop, nextTop));
+          p.bottomY = p.topHeight + p.gap;
+        }
 
         const hitRadius = Math.max(2, wave.radius - 1.5);
 
@@ -614,11 +770,35 @@
           return;
         }
 
+        const edgeDist = Math.min(
+          distanceToRectEdge(wave.x, wave.y, p.x, 0, p.width, p.topHeight),
+          distanceToRectEdge(wave.x, wave.y, p.x, p.bottomY, p.width, PLAYABLE_HEIGHT - p.bottomY),
+          distanceToRectEdge(wave.x, wave.y, topSpike.x, topSpike.y, topSpike.w, topSpike.h),
+          distanceToRectEdge(wave.x, wave.y, bottomSpike.x, bottomSpike.y, bottomSpike.w, bottomSpike.h)
+        ) - hitRadius;
+
+        if (edgeDist < p.minCloseDist) {
+          p.minCloseDist = edgeDist;
+        }
+
         if (!p.passed && p.x + p.width < wave.x) {
           p.passed = true;
-          score += 1;
-          scoreHud.textContent = String(score);
-          playTone(760, 0.1, "sine", 0.07);
+          holdCombo = 0;
+
+          if (p.minCloseDist >= 0 && p.minCloseDist <= 6.5) {
+            addScore(2);
+            floatingTexts.push({
+              x: wave.x + 8,
+              y: wave.y - 14,
+              text: "CLOSE! +1",
+              alpha: 1
+            });
+            spawnParticles(wave.x, wave.y, 7, "#ffffff", 0.85);
+            playTone(920, 0.12, "triangle", 0.075);
+          } else {
+            addScore(1);
+            playTone(760, 0.1, "sine", 0.07);
+          }
         }
 
         if (p.x + p.width < -30) {
@@ -628,14 +808,16 @@
     }
 
     function drawBackground() {
+      const theme = getCurrentTheme();
+
       const skyGrad = ctx.createLinearGradient(0, 0, 0, PLAYABLE_HEIGHT);
-      skyGrad.addColorStop(0, "#071a11");
-      skyGrad.addColorStop(1, "#0f3622");
+      skyGrad.addColorStop(0, theme.skyTop);
+      skyGrad.addColorStop(1, theme.skyBottom);
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, canvas.width, PLAYABLE_HEIGHT);
 
       ctx.save();
-      ctx.strokeStyle = "rgba(57, 255, 20, 0.09)";
+      ctx.strokeStyle = `rgba(${theme.neonRgb}, 0.09)`;
       ctx.lineWidth = 1;
       const gridStep = 28;
       const offsetX = -(groundOffset % gridStep);
@@ -656,13 +838,13 @@
       const now = Date.now() * 0.004;
       for (const sp of bgSparks) {
         const pulseAlpha = 0.2 + 0.25 * (0.5 + 0.5 * Math.sin(now + sp.phase));
-        ctx.fillStyle = `rgba(134, 239, 172, ${pulseAlpha.toFixed(2)})`;
+        ctx.fillStyle = `rgba(${theme.softRgb}, ${pulseAlpha.toFixed(2)})`;
         ctx.beginPath();
         ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      ctx.fillStyle = "rgba(57, 255, 20, 0.14)";
+      ctx.fillStyle = `rgba(${theme.neonRgb}, 0.14)`;
       for (const c of clouds) {
         ctx.save();
         ctx.translate(c.x, c.y);
@@ -675,7 +857,7 @@
         ctx.restore();
       }
 
-      ctx.fillStyle = "rgba(34, 197, 94, 0.22)";
+      ctx.fillStyle = `rgba(${theme.neonRgb}, 0.18)`;
       for (let x = -20; x < canvas.width + 40; x += 50) {
         ctx.beginPath();
         ctx.arc(x, PLAYABLE_HEIGHT, 32, Math.PI, 0);
@@ -718,26 +900,27 @@
     }
 
     function drawPipes() {
+      const theme = getCurrentTheme();
       const capHeight = 20;
       const capOverhang = 4;
 
       for (const p of pipes) {
-        ctx.fillStyle = "#16a34a";
-        ctx.strokeStyle = "#39ff14";
+        ctx.fillStyle = theme.pipeBody;
+        ctx.strokeStyle = theme.neon;
         ctx.lineWidth = 2.5;
         ctx.fillRect(p.x, 0, p.width, p.topHeight);
         ctx.strokeRect(p.x, -2, p.width, p.topHeight + 2);
 
-        ctx.fillStyle = "#22c55e";
+        ctx.fillStyle = theme.pipeCap;
         ctx.fillRect(p.x - capOverhang, p.topHeight - capHeight, p.width + capOverhang * 2, capHeight);
         ctx.strokeRect(p.x - capOverhang, p.topHeight - capHeight, p.width + capOverhang * 2, capHeight);
 
         const bottomHeight = PLAYABLE_HEIGHT - p.bottomY;
-        ctx.fillStyle = "#16a34a";
+        ctx.fillStyle = theme.pipeBody;
         ctx.fillRect(p.x, p.bottomY, p.width, bottomHeight);
         ctx.strokeRect(p.x, p.bottomY, p.width, bottomHeight + 2);
 
-        ctx.fillStyle = "#22c55e";
+        ctx.fillStyle = theme.pipeCap;
         ctx.fillRect(p.x - capOverhang, p.bottomY, p.width + capOverhang * 2, capHeight);
         ctx.strokeRect(p.x - capOverhang, p.bottomY, p.width + capOverhang * 2, capHeight);
 
@@ -746,10 +929,12 @@
     }
 
     function drawGround() {
-      ctx.fillStyle = "#14532d";
+      const theme = getCurrentTheme();
+
+      ctx.fillStyle = theme.groundTop;
       ctx.fillRect(0, PLAYABLE_HEIGHT, canvas.width, 18);
 
-      ctx.fillStyle = "#39ff14";
+      ctx.fillStyle = theme.neon;
       for (let x = -24 - groundOffset; x < canvas.width + 24; x += 24) {
         ctx.beginPath();
         ctx.moveTo(x, PLAYABLE_HEIGHT + 18);
@@ -760,10 +945,10 @@
         ctx.fill();
       }
 
-      ctx.fillStyle = "#081c12";
+      ctx.fillStyle = theme.groundBottom;
       ctx.fillRect(0, PLAYABLE_HEIGHT + 18, canvas.width, GROUND_HEIGHT - 18);
 
-      ctx.strokeStyle = "#39ff14";
+      ctx.strokeStyle = theme.neon;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(0, PLAYABLE_HEIGHT);
@@ -794,14 +979,30 @@
         }
         ctx.restore();
       }
+
+      if (floatingTexts.length > 0) {
+        const neon = getCurrentTheme().neon;
+        ctx.save();
+        ctx.font = "800 12px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "left";
+        for (const ft of floatingTexts) {
+          ctx.globalAlpha = Math.max(0, ft.alpha);
+          ctx.fillStyle = "#052e16";
+          ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+          ctx.fillStyle = neon;
+          ctx.fillText(ft.text, ft.x, ft.y);
+        }
+        ctx.restore();
+      }
     }
 
     function drawWave() {
+      const theme = getCurrentTheme();
       const scale = wave.isMini ? 0.58 : 1;
 
       if (wave.trail.length > 1) {
         ctx.save();
-        ctx.strokeStyle = "rgba(57, 255, 20, 0.35)";
+        ctx.strokeStyle = `rgba(${theme.neonRgb}, 0.35)`;
         ctx.lineWidth = 9 * scale;
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
@@ -815,7 +1016,7 @@
         }
         ctx.stroke();
 
-        ctx.strokeStyle = "#39ff14";
+        ctx.strokeStyle = theme.neon;
         ctx.lineWidth = 4.2 * scale;
         ctx.stroke();
 
@@ -834,7 +1035,7 @@
       ctx.rotate(wave.angle);
       ctx.scale(scale, scale);
 
-      ctx.fillStyle = "#39ff14";
+      ctx.fillStyle = theme.neon;
       ctx.strokeStyle = "#052e16";
       ctx.lineWidth = 2.2;
       ctx.lineJoin = "round";
@@ -916,9 +1117,17 @@
       setWaveHold(false);
     });
 
+    chillBtn.addEventListener("click", () => {
+      chillMode = !chillMode;
+      chillBtn.classList.toggle("active", chillMode);
+      chillBtn.textContent = chillMode ? "Nhịp chậm: Bật" : "Nhịp chậm: Tắt";
+      wave.slopeSpeed = wave.isMini ? getBaseSlopeSpeed() * 1.55 : getBaseSlopeSpeed();
+    });
+
     startBtn.addEventListener("click", startGame);
     restartBtn.addEventListener("click", startGame);
 
+    applyHudTheme();
     loop();
   </script>
 </body>
