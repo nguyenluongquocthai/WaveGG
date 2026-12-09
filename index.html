@@ -236,10 +236,12 @@
     const GROUND_HEIGHT = 86;
     const PLAYABLE_HEIGHT = canvas.height - GROUND_HEIGHT;
 
-    const pipeWidth = 54;
-    const pipeGap = 78;
+    const minPipeWidth = 42;
+    const maxPipeWidth = 74;
+    const minPipeGap = 68;
+    const maxPipeGap = 92;
     const pipeSpeed = 2.6;
-    const pipeSpawnInterval = 105;
+    const pipeSpawnInterval = 112;
 
     const BASE_RADIUS = 9;
     const BASE_SLOPE_SPEED = pipeSpeed * 1.15;
@@ -290,7 +292,7 @@
       return {
         x: p.x + 3,
         y: p.topHeight,
-        w: pipeWidth - 6,
+        w: Math.max(8, p.width - 6),
         h: spikeHeight
       };
     }
@@ -299,7 +301,7 @@
       return {
         x: p.x + 3,
         y: p.bottomY - spikeHeight,
-        w: pipeWidth - 6,
+        w: Math.max(8, p.width - 6),
         h: spikeHeight
       };
     }
@@ -426,15 +428,28 @@
     }
 
     function spawnPipe() {
-      const minTop = 55;
-      const maxTop = PLAYABLE_HEIGHT - pipeGap - 55;
-      const topHeight = Math.floor(Math.random() * (maxTop - minTop + 1)) + minTop;
+      const width = Math.floor(Math.random() * (maxPipeWidth - minPipeWidth + 1)) + minPipeWidth;
+      const gap = Math.floor(Math.random() * (maxPipeGap - minPipeGap + 1)) + minPipeGap;
+      const minTop = 36;
+      const maxTop = Math.max(minTop + 20, PLAYABLE_HEIGHT - gap - 36);
+
+      const roll = Math.random();
+      let topHeight;
+      if (roll < 0.3) {
+        topHeight = Math.floor(minTop + Math.random() * ((maxTop - minTop) * 0.35));
+      } else if (roll > 0.7) {
+        topHeight = Math.floor(minTop + (maxTop - minTop) * 0.65 + Math.random() * ((maxTop - minTop) * 0.35));
+      } else {
+        topHeight = Math.floor(Math.random() * (maxTop - minTop + 1)) + minTop;
+      }
+
       const pipeX = canvas.width + 10;
 
       pipes.push({
         x: pipeX,
+        width,
         topHeight,
-        bottomY: topHeight + pipeGap,
+        bottomY: topHeight + gap,
         passed: false
       });
     }
@@ -560,7 +575,7 @@
           hitRadius,
           p.x,
           0,
-          pipeWidth,
+          p.width,
           p.topHeight
         );
         const hitBottom = circleRectCollision(
@@ -569,7 +584,7 @@
           hitRadius,
           p.x,
           p.bottomY,
-          pipeWidth,
+          p.width,
           PLAYABLE_HEIGHT - p.bottomY
         );
 
@@ -599,14 +614,14 @@
           return;
         }
 
-        if (!p.passed && p.x + pipeWidth < wave.x) {
+        if (!p.passed && p.x + p.width < wave.x) {
           p.passed = true;
           score += 1;
           scoreHud.textContent = String(score);
           playTone(760, 0.1, "sine", 0.07);
         }
 
-        if (p.x + pipeWidth < -20) {
+        if (p.x + p.width < -30) {
           pipes.splice(i, 1);
         }
       }
@@ -710,21 +725,21 @@
         ctx.fillStyle = "#16a34a";
         ctx.strokeStyle = "#39ff14";
         ctx.lineWidth = 2.5;
-        ctx.fillRect(p.x, 0, pipeWidth, p.topHeight);
-        ctx.strokeRect(p.x, -2, pipeWidth, p.topHeight + 2);
+        ctx.fillRect(p.x, 0, p.width, p.topHeight);
+        ctx.strokeRect(p.x, -2, p.width, p.topHeight + 2);
 
         ctx.fillStyle = "#22c55e";
-        ctx.fillRect(p.x - capOverhang, p.topHeight - capHeight, pipeWidth + capOverhang * 2, capHeight);
-        ctx.strokeRect(p.x - capOverhang, p.topHeight - capHeight, pipeWidth + capOverhang * 2, capHeight);
+        ctx.fillRect(p.x - capOverhang, p.topHeight - capHeight, p.width + capOverhang * 2, capHeight);
+        ctx.strokeRect(p.x - capOverhang, p.topHeight - capHeight, p.width + capOverhang * 2, capHeight);
 
         const bottomHeight = PLAYABLE_HEIGHT - p.bottomY;
         ctx.fillStyle = "#16a34a";
-        ctx.fillRect(p.x, p.bottomY, pipeWidth, bottomHeight);
-        ctx.strokeRect(p.x, p.bottomY, pipeWidth, bottomHeight + 2);
+        ctx.fillRect(p.x, p.bottomY, p.width, bottomHeight);
+        ctx.strokeRect(p.x, p.bottomY, p.width, bottomHeight + 2);
 
         ctx.fillStyle = "#22c55e";
-        ctx.fillRect(p.x - capOverhang, p.bottomY, pipeWidth + capOverhang * 2, capHeight);
-        ctx.strokeRect(p.x - capOverhang, p.bottomY, pipeWidth + capOverhang * 2, capHeight);
+        ctx.fillRect(p.x - capOverhang, p.bottomY, p.width + capOverhang * 2, capHeight);
+        ctx.strokeRect(p.x - capOverhang, p.bottomY, p.width + capOverhang * 2, capHeight);
 
         drawSpikeCluster(p);
       }
