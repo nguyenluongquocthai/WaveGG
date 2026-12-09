@@ -241,7 +241,6 @@
     const pipeSpeed = 2.6;
     const pipeSpawnInterval = 105;
 
-    // Cấu hình nhân vật Wave xanh lá neon
     const BASE_RADIUS = 9;
     const BASE_SLOPE_SPEED = pipeSpeed * 1.15;
 
@@ -257,13 +256,24 @@
     };
 
     let pipes = [];
-    let portals = [];
-    let pipeSpawnCount = 0;
+    let particles = [];
+
+    const MAX_PARTICLES = 70;
+    let shakeFrames = 0;
+    let shakeIntensity = 0;
 
     let clouds = [
       { x: 60, y: 80, scale: 0.9 },
       { x: 240, y: 130, scale: 0.7 },
       { x: 370, y: 65, scale: 1.0 }
+    ];
+
+    const bgSparks = [
+      { x: 75, y: 170, r: 1.6, speed: 0.35, phase: 0.2 },
+      { x: 190, y: 95, r: 2.0, speed: 0.25, phase: 1.4 },
+      { x: 310, y: 210, r: 1.5, speed: 0.4, phase: 2.7 },
+      { x: 395, y: 150, r: 1.8, speed: 0.3, phase: 4.1 },
+      { x: 145, y: 260, r: 1.4, speed: 0.28, phase: 5.0 }
     ];
 
     let gameState = "START";
@@ -272,7 +282,6 @@
     let frameCount = 0;
     let lastPipeFrame = 0;
 
-    // Cấu hình gai nằm ở hai đầu cột
     const spikeHeight = 8;
     const spikeWidth = 8;
 
@@ -294,6 +303,26 @@
       };
     }
 
+    function spawnParticles(x, y, count, color = "#39ff14", speedScale = 1) {
+      for (let i = 0; i < count; i++) {
+        if (particles.length >= MAX_PARTICLES) {
+          particles.shift();
+        }
+        const angle = Math.random() * Math.PI * 2;
+        const speed = (0.9 + Math.random() * 2.4) * speedScale;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed - 0.6,
+          vy: Math.sin(angle) * speed,
+          life: 1,
+          decay: 0.045 + Math.random() * 0.03,
+          size: 2 + Math.random() * 2.2,
+          color
+        });
+      }
+    }
+
     function setWaveSize(mini) {
       wave.isMini = mini;
       if (mini) {
@@ -312,8 +341,9 @@
       setWaveSize(false);
       wave.trail = [{ x: wave.x, y: wave.y, isMini: false }];
       pipes = [];
-      portals = [];
-      pipeSpawnCount = 0;
+      particles = [];
+      shakeFrames = 0;
+      shakeIntensity = 0;
       score = 0;
       frameCount = 0;
       lastPipeFrame = -pipeSpawnInterval + 25;
@@ -331,6 +361,7 @@
       if (gameState === "START" && isHolding) {
         startGame();
         wave.holding = true;
+        spawnParticles(wave.x - 6, wave.y, 6, "#39ff14", 0.8);
         playTone(620, 0.06, "triangle", 0.05);
         return;
       }
@@ -342,6 +373,7 @@
 
       if (wave.holding !== isHolding) {
         wave.holding = isHolding;
+        spawnParticles(wave.x - 5, wave.y, 5, isHolding ? "#86efac" : "#39ff14", 0.75);
         playTone(isHolding ? 640 : 440, 0.05, "triangle", 0.05);
       }
     }
@@ -350,6 +382,10 @@
       if (gameState === "GAMEOVER") return;
       gameState = "GAMEOVER";
       wave.holding = false;
+      shakeFrames = 7;
+      shakeIntensity = 4.5;
+      spawnParticles(wave.x, wave.y, 18, "#39ff14", 1.35);
+      spawnParticles(wave.x, wave.y, 8, "#ffffff", 1.1);
       playTone(170, 0.25, "sawtooth", 0.08);
 
       if (score > bestScore) {
@@ -374,30 +410,6 @@
         bottomY: topHeight + pipeGap,
         passed: false
       });
-
-      pipeSpawnCount++;
-
-      // Chỉ sinh cổng Normal (xanh lá) theo chu kỳ, bỏ hoàn toàn cổng hồng (Mini)
-      const cyclePos = pipeSpawnCount % 9;
-      if (cyclePos === 0) {
-        const portalWidth = 28;
-        const portalHeight = 104;
-        const portalX = pipeX - (pipeSpeed * pipeSpawnInterval) * 0.48;
-        const gapCenterY = topHeight + pipeGap / 2;
-        const portalY = Math.max(
-          20,
-          Math.min(PLAYABLE_HEIGHT - portalHeight - 20, gapCenterY - portalHeight / 2)
-        );
-
-        portals.push({
-          x: portalX,
-          y: portalY,
-          w: portalWidth,
-          h: portalHeight,
-          type: "normal",
-          triggered: false
-        });
-      }
     }
 
     function circleRectCollision(cx, cy, cr, rx, ry, rw, rh) {
@@ -406,6 +418,29 @@
       const dx = cx - closestX;
       const dy = cy - closestY;
       return dx * dx + dy * dy < cr * cr;
+    }
+
+    function updateEffects(movingSpeed) {
+      if (shakeFrames > 0) {
+        shakeFrames--;
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.life -= pt.decay;
+        if (pt.life <= 0) {
+          particles.splice(i, 1);
+        }
+      }
+
+      for (const sp of bgSparks) {
+        sp.x -= sp.speed + movingSpeed * 0.12;
+        if (sp.x < -10) {
+          sp.x = canvas.width + 10;
+        }
+      }
     }
 
     function update() {
@@ -427,6 +462,8 @@
         }
       }
 
+      updateEffects(movingSpeed);
+
       if (gameState === "START") {
         wave.y = PLAYABLE_HEIGHT * 0.45 + Math.sin(Date.now() * 0.005) * 8;
         wave.angle = 0;
@@ -442,6 +479,10 @@
       const vy = wave.holding ? -wave.slopeSpeed : wave.slopeSpeed;
       wave.y += vy;
       wave.angle = Math.atan2(vy, pipeSpeed);
+
+      if (frameCount % 3 === 0) {
+        spawnParticles(wave.x - 8, wave.y - vy * 0.4, 1, "#39ff14", 0.45);
+      }
 
       const lastPt = wave.trail[wave.trail.length - 1];
       if (!lastPt || Math.abs(lastPt.y - wave.y) >= 1.5 || Math.abs(lastPt.x - wave.x) >= 2) {
@@ -466,28 +507,6 @@
       if (frameCount - lastPipeFrame >= pipeSpawnInterval) {
         spawnPipe();
         lastPipeFrame = frameCount;
-      }
-
-      // Cập nhật và kiểm tra va chạm với Portal (chỉ còn cơ chế về trạng thái thường)
-      for (let i = portals.length - 1; i >= 0; i--) {
-        const pt = portals[i];
-        pt.x -= pipeSpeed;
-
-        if (
-          !pt.triggered &&
-          circleRectCollision(wave.x, wave.y, wave.radius, pt.x, pt.y, pt.w, pt.h)
-        ) {
-          pt.triggered = true;
-          if (wave.isMini) {
-            setWaveSize(false);
-            wave.trail.push({ x: wave.x, y: wave.y, isMini: false });
-            playTone(520, 0.14, "square", 0.07);
-          }
-        }
-
-        if (pt.x + pt.w < -40) {
-          portals.splice(i, 1);
-        }
       }
 
       for (let i = pipes.length - 1; i >= 0; i--) {
@@ -580,6 +599,15 @@
       }
       ctx.restore();
 
+      const now = Date.now() * 0.004;
+      for (const sp of bgSparks) {
+        const pulseAlpha = 0.2 + 0.25 * (0.5 + 0.5 * Math.sin(now + sp.phase));
+        ctx.fillStyle = `rgba(134, 239, 172, ${pulseAlpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       ctx.fillStyle = "rgba(57, 255, 20, 0.14)";
       for (const c of clouds) {
         ctx.save();
@@ -598,57 +626,6 @@
         ctx.beginPath();
         ctx.arc(x, PLAYABLE_HEIGHT, 32, Math.PI, 0);
         ctx.fill();
-      }
-    }
-
-    function drawPortals() {
-      const pulse = Math.sin(Date.now() * 0.008) * 2;
-
-      for (const pt of portals) {
-        const mainColor = "#39ff14";
-        const innerColor = "#052e16";
-
-        const cx = pt.x + pt.w / 2;
-        const cy = pt.y + pt.h / 2;
-        const rx = pt.w / 2;
-        const ry = pt.h / 2 - 8;
-
-        ctx.save();
-        ctx.shadowColor = mainColor;
-        ctx.shadowBlur = 14 + pulse;
-
-        ctx.fillStyle = innerColor;
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, rx * 0.72, ry * 0.88, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.strokeStyle = mainColor;
-        ctx.lineWidth = 4.5;
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.shadowBlur = 0;
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, rx * 0.85, ry * 0.92, 0, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.fillStyle = mainColor;
-        for (let angle = -Math.PI * 0.4; angle <= Math.PI * 0.4; angle += 0.32) {
-          const gx = cx + Math.cos(angle) * (rx + 2);
-          const gy = cy + Math.sin(angle) * ry;
-          ctx.fillRect(gx - 3, gy - 2.5, 6, 5);
-        }
-
-        ctx.fillStyle = mainColor;
-        ctx.beginPath();
-        ctx.arc(cx, pt.y + 3, 4.2, 0, Math.PI * 2);
-        ctx.arc(cx, pt.y + pt.h - 3, 4.2, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
       }
     }
 
@@ -740,18 +717,27 @@
       ctx.stroke();
     }
 
+    function drawEffects() {
+      if (particles.length > 0) {
+        ctx.save();
+        for (const pt of particles) {
+          ctx.globalAlpha = Math.max(0, pt.life);
+          ctx.fillStyle = pt.color;
+          ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+        }
+        ctx.restore();
+      }
+    }
+
     function drawWave() {
       const scale = wave.isMini ? 0.58 : 1;
 
       if (wave.trail.length > 1) {
         ctx.save();
-        ctx.shadowColor = "#39ff14";
-        ctx.shadowBlur = 10;
-        ctx.strokeStyle = "#39ff14";
-        ctx.lineWidth = 4.5 * scale;
+        ctx.strokeStyle = "rgba(57, 255, 20, 0.35)";
+        ctx.lineWidth = 9 * scale;
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
-
         ctx.beginPath();
         ctx.moveTo(wave.trail[0].x, wave.trail[0].y);
         for (let i = 1; i < wave.trail.length; i++) {
@@ -760,9 +746,12 @@
         ctx.lineTo(wave.x, wave.y);
         ctx.stroke();
 
-        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "#39ff14";
+        ctx.lineWidth = 4.2 * scale;
+        ctx.stroke();
+
         ctx.strokeStyle = "#ecfdf5";
-        ctx.lineWidth = 2 * scale;
+        ctx.lineWidth = 1.8 * scale;
         ctx.stroke();
         ctx.restore();
       }
@@ -772,8 +761,6 @@
       ctx.rotate(wave.angle);
       ctx.scale(scale, scale);
 
-      ctx.shadowColor = "#39ff14";
-      ctx.shadowBlur = 12;
       ctx.fillStyle = "#39ff14";
       ctx.strokeStyle = "#052e16";
       ctx.lineWidth = 2.2;
@@ -788,7 +775,6 @@
       ctx.fill();
       ctx.stroke();
 
-      ctx.shadowBlur = 0;
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
       ctx.moveTo(6.5, 0);
@@ -803,11 +789,20 @@
 
     function render() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.save();
+      if (shakeFrames > 0) {
+        const dx = (Math.random() - 0.5) * 2 * shakeIntensity;
+        const dy = (Math.random() - 0.5) * 2 * shakeIntensity;
+        ctx.translate(dx, dy);
+      }
+
       drawBackground();
       drawPipes();
-      drawPortals();
       drawGround();
+      drawEffects();
       drawWave();
+      ctx.restore();
     }
 
     function loop() {
